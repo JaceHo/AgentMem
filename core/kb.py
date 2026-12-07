@@ -151,11 +151,18 @@ def parse_file(path: str) -> Dict[str, Any]:
                 heading_text = hm.group(2).strip()
                 if buf and any(b.strip() for b in buf):
                     sections.append({"title": cur_title, "text": "\n".join(buf).strip()})
+                else:
+                    # A heading with no body is still the sentence. Dropping it
+                    # is how FOCUS.md's `# 规则：≤6 行正文` never became a chunk:
+                    # the next `# ` line replaced the title before any text was kept.
+                    _keep_bare_heading(sections, cur_title)
                 cur_title, buf = heading_text, []
             else:
                 buf.append(line)
         if buf and any(b.strip() for b in buf):
             sections.append({"title": cur_title, "text": "\n".join(buf).strip()})
+        else:
+            _keep_bare_heading(sections, cur_title)
     if not sections:
         text = body.strip()
         if text:
@@ -163,6 +170,11 @@ def parse_file(path: str) -> Dict[str, Any]:
     if not sections:
         raise KBError("no extractable text")
     return {"title": title, "sections": sections}
+
+
+def _keep_bare_heading(sections: List[Dict[str, str]], cur_title: str) -> None:
+    if cur_title and cur_title != "Overview":
+        sections.append({"title": cur_title, "text": cur_title})
 
 
 def chunk_sections(sections: List[Dict[str, str]],
